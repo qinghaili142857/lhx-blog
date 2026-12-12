@@ -1,0 +1,185 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Card from "@/components/temple/Card.astro";
+import { Image } from "astro:assets";
+import { Icon } from "astro-icon/components";
+
+const files = import.meta.glob<{ default: ImageMetadata }>("../photos/*.{[jJ][pP][gG],[jJ][pP][eE][gG],[pP][nN][gG]}", { eager: true });
+const works = Object.entries(files)
+  .sort(([a], [b]) => a.localeCompare(b, "zh", { numeric: true }))
+  .map(([path, image]) => {
+    const name = path.split("/").pop()!.replace(/\.[^.]+$/, "");
+    return { src: image.default, title: name.replace(/^\d+[-_ ]+/, "") || name };
+  });
+
+const photos = works.length ? works : [
+  { src: "/image/image1.jpg", title: "Alpenglow" },
+  { src: "/image/image2.jpg", title: "Coffee Break" },
+  { src: "/image/image4.jpg", title: "Still Life" },
+];
+---
+
+<BaseLayout title="Photos">
+  <Card class="p-4 sm:p-6">
+    <header class="flex items-center justify-between mb-5">
+      <h1 class="text-3xl font-bold">Photos</h1>
+      <span class="text-sm opacity-60">{!works.length && "Preview · "}{photos.length.toString().padStart(2, "0")}</span>
+    </header>
+    <photo-gallery class="grid sm:grid-cols-2 gap-4">
+      {photos.map(({ src, title }, i) => (
+        <button class="frame" data-src={typeof src === "string" ? src : src.src}>
+          {typeof src === "string"
+            ? <img src={src} alt={title} />
+            : <Image src={src} alt={title} width={Math.min(src.width, i ? 900 : 1600)} loading={i ? "lazy" : "eager"} />}
+          <span class="glass absolute bottom-4 left-4 px-4 py-2 text-sm">{title}</span>
+          <span class="lens glass" aria-hidden="true"><Icon name="lucide:expand" /></span>
+        </button>
+      ))}
+      <dialog aria-label="Photo viewer">
+        <img alt="" />
+        <div class="glass flex items-center gap-3 mx-auto mt-4 w-fit max-w-full p-1">
+          {photos.length > 1 && <button aria-label="Previous" data-step="-1"><Icon name="lucide:chevron-left" /></button>}
+          <span aria-live="polite" class="truncate text-sm px-2"></span>
+          {photos.length > 1 && <button aria-label="Next" data-step="1"><Icon name="lucide:chevron-right" /></button>}
+          <button aria-label="Close" data-close><Icon name="lucide:x" /></button>
+        </div>
+      </dialog>
+    </photo-gallery>
+  </Card>
+</BaseLayout>
+
+<script>
+  class PhotoGallery extends HTMLElement {
+    connectedCallback() {
+      const frames = this.querySelectorAll<HTMLButtonElement>(".frame");
+      const dialog = this.querySelector("dialog")!;
+      const image = dialog.querySelector("img")!;
+      const caption = dialog.querySelector("span")!;
+      let current = 0;
+
+      function show(index: number) {
+        current = (index + frames.length) % frames.length;
+        const frame = frames[current];
+        image.src = frame.dataset.src!;
+        image.alt = frame.querySelector("img")!.alt;
+        caption.textContent = image.alt;
+      }
+
+      frames.forEach((frame, index) => {
+        frame.onclick = () => {
+          show(index);
+          dialog.showModal();
+        };
+        frame.onpointermove = (event) => {
+          if (event.pointerType !== "mouse") return;
+          const rect = frame.getBoundingClientRect();
+          frame.style.setProperty("--x", (event.clientX - rect.left) + "px");
+          frame.style.setProperty("--y", (event.clientY - rect.top) + "px");
+        };
+      });
+
+      dialog.onclick = (event) => {
+        const target = event.target as Element;
+        const step = target.closest("button")?.dataset.step;
+        if (step) show(current + Number(step));
+        if (target === dialog || target.closest("[data-close]")) dialog.close();
+      };
+      dialog.onkeydown = (event) => {
+        if (event.key === "ArrowLeft") show(current - 1);
+        if (event.key === "ArrowRight") show(current + 1);
+      };
+    }
+  }
+
+  customElements.define("photo-gallery", PhotoGallery);
+</script>
+
+<style>
+  .frame {
+    position: relative;
+    overflow: hidden;
+    border-radius: 1rem;
+    aspect-ratio: 4/3;
+    background: #222;
+  }
+
+  .frame:first-child {
+    grid-column: 1/-1;
+    aspect-ratio: 16/9;
+  }
+
+  .frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .glass {
+    color: white;
+    background: linear-gradient(135deg, #ffffff30, transparent), #10101866;
+    backdrop-filter: blur(16px) saturate(150%);
+    box-shadow: inset 0 1px 1px #ffffff80, inset 0 0 0 1px #ffffff30, 0 4px 16px #0002;
+    border-radius: 999px;
+  }
+
+  .frame > span:first-of-type {
+    max-width: calc(100% - 2rem);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .lens {
+    display: none;
+  }
+
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .lens {
+      display: grid;
+      place-items: center;
+      position: absolute;
+      pointer-events: none;
+      width: 3rem;
+      height: 3rem;
+      left: var(--x, 50%);
+      top: var(--y, 50%);
+      transform: translate(-50%, -50%);
+      opacity: 0;
+      transition: opacity 180ms;
+    }
+
+    .frame:hover { cursor: none; }
+    .frame:hover .lens { opacity: 1; }
+    .frame img { transition: transform 700ms ease; }
+    .frame:hover img { transform: scale(1.04); }
+  }
+
+  dialog {
+    margin: auto;
+    background: transparent;
+    max-width: 96vw;
+    max-height: 96dvh;
+  }
+
+  dialog::backdrop {
+    background: #08090bea;
+    backdrop-filter: blur(12px);
+  }
+
+  dialog img {
+    max-height: 82dvh;
+    margin: auto;
+    object-fit: contain;
+  }
+
+  dialog button {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+  }
+
+  dialog button:hover { background: #fff2; }
+</style>

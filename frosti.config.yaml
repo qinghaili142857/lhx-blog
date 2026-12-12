@@ -55,6 +55,11 @@ site:
       href: /project
       svg: "material-symbols:code-blocks-outline"
       target: _self
+    - id: photos
+      text: Photos
+      href: /photos
+      svg: "lucide:camera"
+      target: _self
     - id: friend
       text: Friend
       href: /friend
